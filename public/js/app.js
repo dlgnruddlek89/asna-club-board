@@ -473,8 +473,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('detailAppCount').textContent = `현재 지원자 ${post.application_count || 0}명`;
     document.getElementById('detailTitle').textContent = post.club_name;
     document.getElementById('detailSummary').textContent = post.summary || '';
-    document.getElementById('detailIntro').textContent = post.intro;
-    document.getElementById('detailActivities').textContent = post.activities;
+    renderRichContent(document.getElementById('detailIntro'), post.intro);
+    renderRichContent(document.getElementById('detailActivities'), post.activities);
     document.getElementById('detailMembers').textContent = post.members;
 
     // 포스터 패닝 위치 초기화
@@ -1174,6 +1174,129 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  // ==========================================
+  // 8. 본문 리치 텍스트 렌더링 및 파일(.txt) / 사진(.jpg/.png) 첨부
+  // ==========================================
+  function renderRichContent(element, rawText) {
+    if (!element) return;
+    element.innerHTML = '';
+    if (!rawText || !rawText.trim()) {
+      element.innerHTML = '<p style="color:#94a3b8; font-size:0.88rem;">내용이 없습니다.</p>';
+      return;
+    }
+
+    const lines = rawText.split('\n');
+    let currentParagraph = [];
+
+    function flushParagraph() {
+      if (currentParagraph.length > 0) {
+        const p = document.createElement('p');
+        p.className = 'rich-text-line';
+        p.textContent = currentParagraph.join('\n');
+        element.appendChild(p);
+        currentParagraph = [];
+      }
+    }
+
+    lines.forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        currentParagraph.push('');
+        return;
+      }
+      if (trimmed === '[사진]') return;
+
+      const isImage = trimmed.startsWith('data:image/') ||
+                      ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
+                       (/\.(jpeg|jpg|png|webp|gif)(\?.*)?$/i.test(trimmed) || trimmed.includes('images.unsplash.com') || trimmed.includes('namu.wiki')));
+
+      if (isImage) {
+        flushParagraph();
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'content-inline-img-wrap';
+        const img = document.createElement('img');
+        img.src = trimmed;
+        img.alt = '첨부 이미지';
+        img.className = 'content-inline-img';
+        img.loading = 'lazy';
+        img.title = '클릭하여 원본 크기로 확대 보기';
+        img.addEventListener('click', () => {
+          lightboxImg.src = trimmed;
+          openModal(photoLightboxModal);
+        });
+        imgWrap.appendChild(img);
+        element.appendChild(imgWrap);
+      } else {
+        currentParagraph.push(line);
+      }
+    });
+
+    flushParagraph();
+  }
+
+  function setupTxtUpload(buttonId, inputId, textareaId) {
+    const btn = document.getElementById(buttonId);
+    const input = document.getElementById(inputId);
+    const textarea = document.getElementById(textareaId);
+    if (!btn || !input || !textarea) return;
+
+    btn.addEventListener('click', () => {
+      input.value = '';
+      input.click();
+    });
+
+    input.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target.result;
+        const current = textarea.value.trim();
+        textarea.value = current ? current + '\n\n' + text : text;
+        showToast(`'${file.name}' 텍스트 파일 내용을 성공적으로 불러왔습니다!`, 'success');
+      };
+      reader.onerror = () => {
+        showToast('텍스트 파일을 읽는 중 오류가 발생했습니다.', 'error');
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+
+  function setupImgUpload(buttonId, inputId, textareaId) {
+    const btn = document.getElementById(buttonId);
+    const input = document.getElementById(inputId);
+    const textarea = document.getElementById(textareaId);
+    if (!btn || !input || !textarea) return;
+
+    btn.addEventListener('click', () => {
+      input.value = '';
+      input.click();
+    });
+
+    input.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      openCropper(file, (croppedDataUrl) => {
+        const current = textarea.value.trim();
+        textarea.value = current ? current + '\n\n' + croppedDataUrl : croppedDataUrl;
+        showToast('사진이 본문에 첨부되었습니다! 저장 시 상세화면에 표시됩니다.', 'success');
+      }, 1.7777777778); // 16:9 추천 (모달에서 자유비율 선택 가능)
+    });
+  }
+
+  // 동아리 소개글 및 주요 활동 내용 파일(.txt) 및 사진(.jpg/.png) 첨부 핸들러 연결
+  setupTxtUpload('btnUploadTxtNewIntro', 'fileInputTxtNewIntro', 'newIntro');
+  setupImgUpload('btnUploadImgNewIntro', 'fileInputImgNewIntro', 'newIntro');
+  setupTxtUpload('btnUploadTxtNewActivities', 'fileInputTxtNewActivities', 'newActivities');
+  setupImgUpload('btnUploadImgNewActivities', 'fileInputImgNewActivities', 'newActivities');
+
+  setupTxtUpload('btnUploadTxtEditIntro', 'fileInputTxtEditIntro', 'editIntro');
+  setupImgUpload('btnUploadImgEditIntro', 'fileInputImgEditIntro', 'editIntro');
+  setupTxtUpload('btnUploadTxtEditActivities', 'fileInputTxtEditActivities', 'editActivities');
+  setupImgUpload('btnUploadImgEditActivities', 'fileInputImgEditActivities', 'editActivities');
 
   // ==========================================
   // 초기 기동

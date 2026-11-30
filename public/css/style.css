@@ -1034,6 +1034,79 @@ body {
   background: #ef4444;
 }
 
+/* 폼 라벨 우측 파일 첨부 버튼 바 (.txt 파일 및 .jpg/.png 사진 첨부) */
+.section-label-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attach-btn-group {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-attach {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: var(--transition);
+}
+
+.btn-attach:hover {
+  background: #e0e7ff;
+  color: var(--primary);
+  border-color: #a5b4fc;
+}
+
+/* 상세 화면 내 본문 및 인라인 첨부 이미지 스타일 */
+.rich-content-area {
+  line-height: 1.65;
+}
+
+.rich-text-line {
+  white-space: pre-wrap;
+  margin-bottom: 8px;
+  color: #334155;
+}
+
+.content-inline-img-wrap {
+  margin: 12px 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #0f172a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.content-inline-img {
+  max-width: 100%;
+  max-height: 380px;
+  width: auto;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  border-radius: var(--radius-md);
+  object-fit: contain;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.content-inline-img:hover {
+  transform: scale(1.02);
+}
+
 .detail-info-wrap {
   padding: 34px 30px 28px;
   display: flex;
