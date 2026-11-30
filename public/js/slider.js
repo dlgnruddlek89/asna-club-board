@@ -139,10 +139,6 @@ class CardSlider {
           }
         });
       }
-            this.onEditPoster(post);
-          }
-        });
-      }
 
       slide.addEventListener('click', (e) => {
         // 현재 활성 카드가 아닐 때 클릭하면 해당 카드로 이동
