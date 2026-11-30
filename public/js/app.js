@@ -209,10 +209,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 슬라이더 인스턴스 초기화
   let currentPosterEditPostId = null;
+  let pendingEditPostId = null;
 
   const slider = new CardSlider({
     onCardClick: (post) => openDetailModal(post),
-    onEditPoster: (post) => triggerPosterEdit(post)
+    onEditPoster: (post) => openEditModal(post),
+    onEditClick: (post) => openEditModal(post)
   });
 
   // ==========================================
@@ -390,12 +392,46 @@ document.addEventListener('DOMContentLoaded', () => {
         closeModal(loginModal);
         loginForm.reset();
         showToast(res.message || '로그인되었습니다!', 'success');
-        loadPosts();
+        await loadPosts();
+
+        // 편집 버튼을 누르고 로그인한 경우, 해당 동아리 편집 모달 바로 열기!
+        if (pendingEditPostId) {
+          const targetPost = currentPosts.find(p => p.id === pendingEditPostId);
+          pendingEditPostId = null;
+          if (targetPost) {
+            openEditModal(targetPost);
+          }
+        }
       }
     } catch (err) {
       showToast(err.message, 'error');
     }
   });
+
+  // 1초 원클릭 자동 로그인 버튼 (테스트 편의)
+  const btnQuickLoginLeader1 = document.getElementById('btnQuickLoginLeader1');
+  if (btnQuickLoginLeader1) {
+    btnQuickLoginLeader1.addEventListener('click', () => {
+      document.getElementById('loginUsername').value = 'leader1';
+      document.getElementById('loginPassword').value = '1234';
+      loginForm.requestSubmit();
+    });
+  }
+
+  // 비로그인 상태에서 [동아리 등록] 클릭 시
+  const btnGuestCreatePost = document.getElementById('btnGuestCreatePost');
+  if (btnGuestCreatePost) {
+    btnGuestCreatePost.addEventListener('click', () => {
+      if (!auth.isLoggedIn()) {
+        showToast('동아리 등록은 조장 로그인이 필요합니다. (아래 1초 자동로그인 이용 가능)', 'normal');
+        openModal(loginModal);
+      } else {
+        createPostForm.reset();
+        document.getElementById('posterPreviewContainer').style.display = 'none';
+        openModal(createPostModal);
+      }
+    });
+  }
 
   // ==========================================
   // 4. 동아리 상세 화면 (PRD: 소개글, 활동 내용, 회원 이름, 신청 버튼)
@@ -913,6 +949,231 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(err.message, 'error');
     }
   });
+
+  // ==========================================
+  // 7. 동아리 정보 수정 및 사진 관리 (대표사진/활동사진 추가 및 삭제)
+  // ==========================================
+  const editPostModal = document.getElementById('editPostModal');
+  const editPostForm = document.getElementById('editPostForm');
+  const editPostId = document.getElementById('editPostId');
+  const editClubName = document.getElementById('editClubName');
+  const editCategory = document.getElementById('editCategory');
+  const editPosterUrl = document.getElementById('editPosterUrl');
+  const editPosterPreviewImg = document.getElementById('editPosterPreviewImg');
+  const editSummary = document.getElementById('editSummary');
+  const editIntro = document.getElementById('editIntro');
+  const editActivities = document.getElementById('editActivities');
+  const editMembers = document.getElementById('editMembers');
+  const editPhotosGrid = document.getElementById('editPhotosGrid');
+  const editPhotosCount = document.getElementById('editPhotosCount');
+
+  const btnEditUploadPoster = document.getElementById('btnEditUploadPoster');
+  const btnEditDeletePoster = document.getElementById('btnEditDeletePoster');
+  const fileInputEditPoster = document.getElementById('fileInputEditPoster');
+
+  const btnEditAddPhoto = document.getElementById('btnEditAddPhoto');
+  const fileInputEditPhoto = document.getElementById('fileInputEditPhoto');
+  const btnDeletePostFromEdit = document.getElementById('btnDeletePostFromEdit');
+
+  let currentEditingPost = null;
+  let editingPhotosList = [];
+
+  function openEditModal(post) {
+    if (!post) return;
+
+    if (!auth.isLoggedIn()) {
+      pendingEditPostId = post.id;
+      showToast('동아리 수정 및 사진 관리는 조장 로그인이 필요합니다. (아래 1초 자동로그인 지원)', 'normal');
+      openModal(loginModal);
+      return;
+    }
+
+    const currentUser = auth.getUser();
+    if (post.user_id !== currentUser.id && !post.is_mine) {
+      showToast(`이 동아리는 '${post.leader_name || '해당 조장'}' 계정으로 로그인해야 수정할 수 있습니다.`, 'error');
+      return;
+    }
+
+    currentEditingPost = post;
+    editPostId.value = post.id;
+    editClubName.value = post.club_name || '';
+    editCategory.value = post.category || '기타';
+    editPosterUrl.value = post.poster_url || '';
+    editPosterPreviewImg.src = post.poster_url || 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800';
+    editSummary.value = post.summary || '';
+    editIntro.value = post.intro || '';
+    editActivities.value = post.activities || '';
+    editMembers.value = post.members || '';
+
+    // 활동사진 파싱
+    editingPhotosList = (post.activity_photos || '')
+      .split('\n')
+      .map(p => p.trim())
+      .filter(p => p.startsWith('http://') || p.startsWith('https://') || p.startsWith('data:image/'));
+
+    renderEditPhotosGrid();
+    openModal(editPostModal);
+  }
+
+  function renderEditPhotosGrid() {
+    editPhotosGrid.innerHTML = '';
+    editPhotosCount.textContent = editingPhotosList.length;
+
+    if (editingPhotosList.length === 0) {
+      editPhotosGrid.innerHTML = `<p style="grid-column: 1 / -1; font-size: 0.82rem; color: #94a3b8; text-align: center; padding: 12px;">등록된 활동사진이 없습니다. [+ 새 활동사진 추가] 버튼으로 추가하세요!</p>`;
+      return;
+    }
+
+    editingPhotosList.forEach((photoUrl, idx) => {
+      const item = document.createElement('div');
+      item.className = 'edit-photo-item';
+      item.innerHTML = `
+        <img src="${escapeHtml(photoUrl)}" alt="활동사진">
+        <button type="button" class="edit-photo-delete-btn" data-index="${idx}" title="이 사진 삭제">✕</button>
+      `;
+
+      item.querySelector('.edit-photo-delete-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        editingPhotosList.splice(idx, 1);
+        renderEditPhotosGrid();
+        showToast('활동사진이 삭제되었습니다. [수정사항 저장 완료]를 누르면 저장됩니다.', 'normal');
+      });
+
+      editPhotosGrid.appendChild(item);
+    });
+  }
+
+  // 1) 대표사진 변경 버튼 클릭 -> 파일 선택 -> 크롭
+  if (btnEditUploadPoster) {
+    btnEditUploadPoster.addEventListener('click', () => {
+      fileInputEditPoster.value = '';
+      fileInputEditPoster.click();
+    });
+  }
+
+  if (fileInputEditPoster) {
+    fileInputEditPoster.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      openCropper(file, (croppedDataUrl) => {
+        editPosterUrl.value = croppedDataUrl;
+        editPosterPreviewImg.src = croppedDataUrl;
+        showToast('대표사진이 크기에 맞게 잘렸습니다! 저장 버튼을 누르면 적용됩니다.', 'success');
+      }, 0.75); // 3:4 세로 추천
+    });
+  }
+
+  // 2) 대표사진 삭제 (기본값 복원)
+  if (btnEditDeletePoster) {
+    btnEditDeletePoster.addEventListener('click', () => {
+      const defaultImg = 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800';
+      editPosterUrl.value = defaultImg;
+      editPosterPreviewImg.src = defaultImg;
+      showToast('대표사진이 기본 이미지로 초기화되었습니다.', 'normal');
+    });
+  }
+
+  // 3) 새 활동사진 추가 & 자르기
+  if (btnEditAddPhoto) {
+    btnEditAddPhoto.addEventListener('click', () => {
+      fileInputEditPhoto.value = '';
+      fileInputEditPhoto.click();
+    });
+  }
+
+  if (fileInputEditPhoto) {
+    fileInputEditPhoto.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      openCropper(file, (croppedDataUrl) => {
+        editingPhotosList.push(croppedDataUrl);
+        renderEditPhotosGrid();
+        showToast('활동사진이 추가되었습니다! 저장 버튼을 누르면 적용됩니다.', 'success');
+      }, 1.7777777778); // 16:9 추천
+    });
+  }
+
+  // 4) 수정사항 폼 제출
+  if (editPostForm) {
+    editPostForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentEditingPost) return;
+
+      const postId = currentEditingPost.id;
+      const payload = {
+        club_name: editClubName.value.trim(),
+        category: editCategory.value,
+        poster_url: editPosterUrl.value.trim(),
+        summary: editSummary.value.trim(),
+        intro: editIntro.value.trim(),
+        activities: editActivities.value.trim(),
+        members: editMembers.value.trim(),
+        activity_photos: editingPhotosList.join('\n')
+      };
+
+      try {
+        showToast('수정사항을 저장하는 중...', 'normal');
+        const res = await api.updatePost(postId, payload);
+        if (res.success) {
+          showToast('동아리 정보 및 사진이 성공적으로 수정되었습니다!', 'success');
+          closeModal(editPostModal);
+
+          // 캐시 및 화면 즉시 갱신
+          const target = currentPosts.find(p => p.id === postId);
+          if (target) {
+            Object.assign(target, payload);
+            slider.setPosts(currentPosts);
+            localStorage.setItem('cached_club_posts', JSON.stringify(currentPosts));
+          }
+
+          if (currentDetailPost && currentDetailPost.id === postId) {
+            Object.assign(currentDetailPost, payload);
+            renderDetailModal(currentDetailPost);
+          }
+
+          await loadPosts();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
+
+  // 5) 편집 모달 내 동아리 삭제 버튼
+  if (btnDeletePostFromEdit) {
+    btnDeletePostFromEdit.addEventListener('click', async () => {
+      if (!currentEditingPost) return;
+      if (!confirm(`정말로 '${currentEditingPost.club_name}' 동아리를 완전히 삭제하시겠습니까?\n모든 데이터와 지원자 명단이 함께 삭제됩니다.`)) {
+        return;
+      }
+
+      try {
+        const res = await api.deletePost(currentEditingPost.id);
+        if (res.success) {
+          showToast(res.message || '동아리가 삭제되었습니다.', 'success');
+          closeModal(editPostModal);
+          closeModal(detailModal);
+          currentEditingPost = null;
+          currentDetailPost = null;
+          await loadPosts();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
+
+  // 6) 상세 모달 내 편집 버튼
+  const btnOpenEditModal = document.getElementById('btnOpenEditModal');
+  if (btnOpenEditModal) {
+    btnOpenEditModal.addEventListener('click', () => {
+      if (currentDetailPost) {
+        openEditModal(currentDetailPost);
+      }
+    });
+  }
 
   // ==========================================
   // 초기 기동

@@ -104,10 +104,21 @@ const api = {
       body: JSON.stringify({ photoUrl })
     });
   },
+  deletePostPhoto(postId, payload) {
+    return request(`/posts/${postId}/photos`, {
+      method: 'DELETE',
+      body: JSON.stringify(payload)
+    });
+  },
   updatePostPoster(postId, posterUrl) {
     return request(`/posts/${postId}/poster`, {
       method: 'PATCH',
       body: JSON.stringify({ poster_url: posterUrl })
+    });
+  },
+  deletePostPoster(postId) {
+    return request(`/posts/${postId}/poster`, {
+      method: 'DELETE'
     });
   },
   updatePost(postId, payload) {

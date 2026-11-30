@@ -399,6 +399,101 @@ router.post('/:id/photos', requireAuth, async (req, res) => {
   }
 });
 
+// 8-1. 동아리 활동사진 삭제 (해당 조장 전용)
+router.delete('/:id/photos', requireAuth, async (req, res) => {
+  const postId = Number(req.params.id);
+  const { photoUrl, index } = req.body;
+
+  try {
+    const { data: post, error } = await supabase
+      .from('club_posts')
+      .select('id, user_id, activity_photos')
+      .eq('id', postId)
+      .maybeSingle();
+
+    if (error || !post) {
+      return res.status(404).json({ success: false, message: '동아리를 찾을 수 없습니다.' });
+    }
+
+    if (post.user_id !== req.user.id) {
+      return res.status(403).json({ success: false, message: '해당 동아리의 조장만 활동사진을 삭제할 수 있습니다.' });
+    }
+
+    let currentPhotos = (post.activity_photos || '')
+      .split('\n')
+      .map(p => p.trim())
+      .filter(Boolean);
+
+    if (typeof index === 'number' && index >= 0 && index < currentPhotos.length) {
+      currentPhotos.splice(index, 1);
+    } else if (photoUrl) {
+      currentPhotos = currentPhotos.filter(p => p !== photoUrl.trim());
+    }
+
+    const updatedPhotosStr = currentPhotos.join('\n');
+
+    const { error: updateError } = await supabase
+      .from('club_posts')
+      .update({ activity_photos: updatedPhotosStr })
+      .eq('id', postId);
+
+    if (updateError) {
+      console.error('Delete photo error:', updateError);
+      return res.status(500).json({ success: false, message: '활동사진 삭제 중 오류가 발생했습니다.' });
+    }
+
+    return res.json({
+      success: true,
+      message: '활동사진이 성공적으로 삭제되었습니다.',
+      activity_photos: updatedPhotosStr
+    });
+  } catch (err) {
+    console.error('Delete photo error:', err);
+    return res.status(500).json({ success: false, message: '활동사진 삭제 중 오류가 발생했습니다.' });
+  }
+});
+
+// 8-2. 동아리 대표사진(포스터) 기본값 복원/삭제 (해당 조장 전용)
+router.delete('/:id/poster', requireAuth, async (req, res) => {
+  const postId = Number(req.params.id);
+  const defaultPoster = 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800';
+
+  try {
+    const { data: post, error } = await supabase
+      .from('club_posts')
+      .select('id, user_id')
+      .eq('id', postId)
+      .maybeSingle();
+
+    if (error || !post) {
+      return res.status(404).json({ success: false, message: '동아리를 찾을 수 없습니다.' });
+    }
+
+    if (post.user_id !== req.user.id) {
+      return res.status(403).json({ success: false, message: '해당 동아리의 조장만 대표사진을 삭제할 수 있습니다.' });
+    }
+
+    const { error: updateError } = await supabase
+      .from('club_posts')
+      .update({ poster_url: defaultPoster })
+      .eq('id', postId);
+
+    if (updateError) {
+      console.error('Reset poster error:', updateError);
+      return res.status(500).json({ success: false, message: '대표사진 초기화 중 오류가 발생했습니다.' });
+    }
+
+    return res.json({
+      success: true,
+      message: '대표사진이 삭제(기본 이미지로 초기화)되었습니다.',
+      poster_url: defaultPoster
+    });
+  } catch (err) {
+    console.error('Reset poster error:', err);
+    return res.status(500).json({ success: false, message: '대표사진 삭제 중 오류가 발생했습니다.' });
+  }
+});
+
 // 9. 동아리 대표사진(포스터) 변경 & 업로드 (해당 조장 전용)
 router.patch('/:id/poster', requireAuth, async (req, res) => {
   const postId = Number(req.params.id);

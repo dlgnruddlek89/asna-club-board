@@ -16,6 +16,7 @@ class CardSlider {
     this.items = [];
     this.onCardClick = options.onCardClick || (() => {});
     this.onEditPoster = options.onEditPoster || null;
+    this.onEditClick = options.onEditClick || null;
 
     this.isDragging = false;
     this.startX = 0;
@@ -70,12 +71,10 @@ class CardSlider {
                 ${(post.has_photos || post.activity_photos) ? `<span class="badge badge-photos" style="background:rgba(79,70,229,0.9); color:#fff;">📸 활동사진</span>` : ''}
               </div>
               <div style="display:flex; gap:6px; align-items:center;">
-                ${isOwner ? `
-                  <button type="button" class="card-edit-poster-btn" data-post-id="${post.id}" title="대표사진 변경 및 원하는 크기로 자르기">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                    사진변경
-                  </button>
-                ` : ''}
+                <button type="button" class="card-edit-poster-btn" data-post-id="${post.id}" title="대표사진 및 활동사진 변경/삭제">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                  사진/편집
+                </button>
                 <span class="badge badge-status ${isClosed ? 'closed' : ''}">
                   ${isClosed ? '모집마감' : '모집중'}
                 </span>
@@ -104,10 +103,16 @@ class CardSlider {
               <span class="card-applicant-stat">
                 ${post.application_count > 0 ? `🔥 지원자 ${post.application_count}명` : '✨ 첫 지원자가 되어보세요!'}
               </span>
-              <span class="card-view-btn">
-                상세보기
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-              </span>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <button type="button" class="card-quick-edit-btn" data-post-id="${post.id}" title="동아리 정보 및 사진 수정">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                  편집
+                </button>
+                <span class="card-view-btn">
+                  상세보기
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -117,7 +122,23 @@ class CardSlider {
       if (editPosterBtn) {
         editPosterBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (this.onEditPoster) {
+          if (this.onEditClick) {
+            this.onEditClick(post);
+          } else if (this.onEditPoster) {
+            this.onEditPoster(post);
+          }
+        });
+      }
+
+      const quickEditBtn = slide.querySelector('.card-quick-edit-btn');
+      if (quickEditBtn) {
+        quickEditBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.onEditClick) {
+            this.onEditClick(post);
+          }
+        });
+      }
             this.onEditPoster(post);
           }
         });
