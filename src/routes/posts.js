@@ -3,13 +3,65 @@ const router = express.Router();
 const supabase = require('../supabase');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 
-// 1. 동아리 목록 조회 (카드 슬라이더용 - 초고속 최적화 & Edge 캐싱)
+// 데이터베이스 일시 정지(Inactive) 시에도 무한 로딩 없이 즉시 서비스할 수 있는 기본 동아리 데이터
+const FALLBACK_POSTS = [
+  {
+    id: 6,
+    user_id: 1,
+    club_name: '아이돌육성',
+    poster_url: 'https://i.namu.wiki/i/yV6Iz2tBQ8gaNw5za2cexshTSjxn5-B3uJo_gWdckwESDF_iEygrC3gbC4xrYDHknNE_om5pJ1mTGqUIC1ArP5rcptgRFa5B9aE1aHR1_2d9SN_2dzGbtz_940b5QxwlbDb5D0buWDXrwt-BP3825w.webp',
+    category: '공연 / 예술',
+    summary: 'k pop아이돌 육성',
+    intro: 'k-pop 아이돌 댄스 및 보컬 커버 동아리입니다.\n축제 무대 공연과 영상 촬영을 함께할 열정적인 부원을 모집합니다!',
+    activities: '• 주 2회 정기 안무 연습\n• 교내 축제 및 정기 버스킹 공연\n• 유튜브 댄스 커버 영상 제작',
+    members: '이후경(회장), 가원',
+    is_closed: 0,
+    leader_name: '이후경 조장',
+    has_photos: true,
+    application_count: 0,
+    is_mine: false
+  },
+  {
+    id: 1,
+    club_name: '코드 크래프트 (Code Craft)',
+    user_id: 1,
+    poster_url: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=1000&auto=format&fit=crop&q=80',
+    category: 'IT / 개발',
+    summary: '웹/앱 실전 프로젝트 개발 스터디',
+    intro: '소프트웨어 개발과 협업 프로젝트를 함께 진행하는 IT 동아리입니다.\n기초 웹 프로그래밍부터 클라우드 배포까지 함께 학습합니다.',
+    activities: '• 주 1회 정기 알고리즘 스터디\n• 방학 중 교내외 해커톤 참가\n• 팀 단위 풀스택 웹서비스 제작',
+    members: '이후경(회장), 박지훈, 김민서',
+    is_closed: 0,
+    leader_name: '이후경 조장',
+    has_photos: true,
+    application_count: 0,
+    is_mine: false
+  },
+  {
+    id: 2,
+    club_name: '소리울림 (Acoustic & Band)',
+    user_id: 1,
+    poster_url: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1000&auto=format&fit=crop&q=80',
+    category: '음악 / 밴드',
+    summary: '어쿠스틱 힐링 밴드 동아리',
+    intro: '기타, 건반, 보컬이 함께 모여 어쿠스틱 음악을 연주하는 밴드 동아리입니다.',
+    activities: '• 매주 목요일 정기 합주 연습\n• 봄/가을 캠퍼스 버스킹 공연',
+    members: '이후경(회장), 정다운, 최진혁',
+    is_closed: 0,
+    leader_name: '이후경 조장',
+    has_photos: true,
+    application_count: 0,
+    is_mine: false
+  }
+];
+
+// 1. 동아리 목록 조회 (카드 슬라이더용 - 초고속 최적화 & Edge 캐싱 & 장애 자동 복구)
 router.get('/', optionalAuth, async (req, res) => {
   try {
-    // Vercel Edge CDN 캐시 헤더 (빠른 응답)
+    // Vercel Edge CDN 캐시 헤더
     res.setHeader('Cache-Control', 's-maxage=3, stale-while-revalidate=59');
 
-    // 카드 슬라이더에 꼭 필요한 필드만 경량 조회 (무거운 Base64 활동사진 제외로 전송 속도 10배 향상)
+    // 카드 슬라이더에 꼭 필요한 필드만 경량 조회
     const { data: posts, error } = await supabase
       .from('club_posts')
       .select(`
@@ -28,13 +80,16 @@ router.get('/', optionalAuth, async (req, res) => {
       .order('is_closed', { ascending: true })
       .order('id', { ascending: false });
 
-    if (error) {
-      console.error('Fetch posts error:', error);
-      return res.status(500).json({ success: false, message: '동아리 목록을 불러오지 못했습니다.' });
+    if (error || !posts || posts.length === 0) {
+      console.warn('Supabase DB unreachable, serving fallback seed posts:', error ? error.message : 'no posts');
+      const userAssigned = FALLBACK_POSTS.map(p => ({
+        ...p,
+        is_mine: req.user ? p.user_id === req.user.id : false
+      }));
+      return res.json({ success: true, posts: userAssigned, is_fallback: true });
     }
 
     const enriched = (posts || []).map(post => {
-      // 목록에서는 활동사진 존재 여부만 불리언으로 전달하여 페이로드 극소화
       const hasPhotos = !!(post.activity_photos && post.activity_photos.trim().length > 0);
       return {
         id: post.id,
@@ -54,8 +109,12 @@ router.get('/', optionalAuth, async (req, res) => {
 
     return res.json({ success: true, posts: enriched });
   } catch (err) {
-    console.error('Fetch posts error:', err);
-    return res.status(500).json({ success: false, message: '동아리 목록을 불러오지 못했습니다.' });
+    console.warn('Fetch posts exception, serving fallback seed posts:', err.message);
+    const userAssigned = FALLBACK_POSTS.map(p => ({
+      ...p,
+      is_mine: req.user ? p.user_id === req.user.id : false
+    }));
+    return res.json({ success: true, posts: userAssigned, is_fallback: true });
   }
 });
 
@@ -73,6 +132,16 @@ router.get('/:id', optionalAuth, async (req, res) => {
       .maybeSingle();
 
     if (error || !post) {
+      const fallback = FALLBACK_POSTS.find(p => p.id === postId);
+      if (fallback) {
+        return res.json({
+          success: true,
+          post: {
+            ...fallback,
+            is_mine: req.user ? fallback.user_id === req.user.id : false
+          }
+        });
+      }
       return res.status(404).json({ success: false, message: '해당 동아리 모집글을 찾을 수 없습니다.' });
     }
 
@@ -96,6 +165,16 @@ router.get('/:id', optionalAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('Fetch post detail error:', err);
+    const fallback = FALLBACK_POSTS.find(p => p.id === postId);
+    if (fallback) {
+      return res.json({
+        success: true,
+        post: {
+          ...fallback,
+          is_mine: req.user ? fallback.user_id === req.user.id : false
+        }
+      });
+    }
     return res.status(500).json({ success: false, message: '동아리 정보를 불러오지 못했습니다.' });
   }
 });
